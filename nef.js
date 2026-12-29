@@ -107,6 +107,28 @@ function collectEntries(dir, extensions, recursive, tagSeparator, defaultAuthor)
   return entries;
 }
 
+const defaults = {
+  extensions: 'md,markdown,txt',
+  author: '',
+  tagSeparator: ' ',
+  recursive: false,
+  prettyPrint: false,
+  entries: false,
+};
+
+function readSettings(file) {
+  const settings = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+    throw new Error('Expected a JSON object in settings.json');
+  }
+  for (const [key, value] of Object.entries(settings)) {
+    if (!Object.hasOwn(defaults, key) || typeof value !== typeof defaults[key]) {
+      throw new Error('Invalid setting in settings.json: ' + key);
+    }
+  }
+  return settings;
+}
+
 if (require.main === module) {
   const { Command } = require('commander');
   const program = new Command();
@@ -115,16 +137,39 @@ if (require.main === module) {
     .name('nef')
     .description('Generate JSON metadata for writing entries in a directory.')
     .option('-d, --directory <dir>', 'directory to scan', '.')
+    .option('--init-settings', 'create settings.json with the defaults and exit')
+    .option('--settings', 'read settings.json from the selected directory')
     .option('-e, --entries', 'write entries.json file (otherwise stdout)')
-    .option('--extensions <exts>', 'comma-separated file extensions', 'md,markdown,txt')
+    .option('--extensions <exts>', 'comma-separated file extensions', defaults.extensions)
     .option('-a, --author <author>', 'default author')
     .option('-p, --pretty-print', 'pretty print JSON')
     .option('-r, --recursive', 'search subdirectories')
-    .option('-t, --tag-separator <char>', 'tag separator character', ' ')
+    .option('-t, --tag-separator <char>', 'tag separator character', defaults.tagSeparator)
     .parse();
 
+  const dir = path.resolve(program.opts().directory);
+  const file = path.join(dir, 'settings.json');
+  if (program.opts().initSettings) {
+    try {
+      fs.writeFileSync(file, JSON.stringify(defaults, null, 2) + '\n', { flag: 'wx' });
+    } catch (err) {
+      if (err.code === 'EEXIST') program.error('Refusing to overwrite ' + file);
+      program.error(err.message);
+    }
+    return;
+  }
+
+  if (program.opts().settings) {
+    try {
+      for (const [key, value] of Object.entries(readSettings(file))) {
+        if (program.getOptionValueSource(key) !== 'cli') program.setOptionValue(key, value);
+      }
+    } catch (err) {
+      program.error(err.message);
+    }
+  }
+
   const opts = program.opts();
-  const dir = path.resolve(opts.directory);
   const extensions = opts.extensions.split(',').map(e => e.trim().toLowerCase());
 
   const entries = collectEntries(dir, extensions, opts.recursive, opts.tagSeparator, opts.author);
