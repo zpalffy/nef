@@ -109,3 +109,57 @@ describe('parseFilename', () => {
     assert.equal(e.slug, 'its-alive');
   });
 });
+
+describe('settings.json', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const os = require('node:os');
+  const { spawnSync } = require('node:child_process');
+
+  function journal(t) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nef-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const run = (...args) => spawnSync(process.execPath, [
+      path.join(__dirname, 'nef.js'), '-d', dir, ...args,
+    ], { encoding: 'utf8' });
+    return { dir, file: path.join(dir, 'settings.json'), run };
+  }
+
+  test('writes the defaults only once without generating entries', t => {
+    const { file, dir, run } = journal(t);
+    const init = run('--init-settings', '-e');
+    assert.equal(init.status, 0, init.stderr);
+    assert.equal(init.stdout, '');
+    assert.deepEqual(fs.readdirSync(dir), ['settings.json']);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), {
+      extensions: 'md,markdown,txt', author: '', tagSeparator: ' ',
+      recursive: false, prettyPrint: false, entries: false,
+    });
+    fs.writeFileSync(file, '{}');
+    assert.notEqual(run('--init-settings').status, 0);
+    assert.equal(fs.readFileSync(file, 'utf8'), '{}');
+  });
+
+  test('settings are opt-in and explicit options take precedence', t => {
+    const { file, dir, run } = journal(t);
+    fs.mkdirSync(path.join(dir, 'sub'));
+    fs.writeFileSync(path.join(dir, 'sub', 'A [a,b].note'), 'hello');
+    fs.writeFileSync(file, JSON.stringify({
+      recursive: true, extensions: 'note', tagSeparator: ',', author: 'Default',
+    }));
+    assert.deepEqual(JSON.parse(run().stdout), []);
+    const [entry] = JSON.parse(run('--settings', '-a', 'Guest').stdout);
+    assert.deepEqual(entry.tags, ['a', 'b']);
+    assert.equal(entry.author, 'Guest');
+    assert.deepEqual(JSON.parse(run('--settings', '--extensions', 'md').stdout), []);
+  });
+
+  test('invalid settings do not write entries', t => {
+    const { dir, file, run } = journal(t);
+    for (const invalid of ['{', '[]', '{"entries":"false"}', '{"unknown":true}']) {
+      fs.writeFileSync(file, invalid);
+      assert.notEqual(run('--settings', '-e').status, 0);
+      assert.equal(fs.existsSync(path.join(dir, 'entries.json')), false);
+    }
+  });
+});

@@ -54,6 +54,8 @@ Open `http://localhost:8080` in your browser and you're reading your journal.
 
 ```
 -d, --directory <dir>     directory to scan (default: current)
+--init-settings           create settings.json in that directory and exit
+--settings                use settings.json from that directory
 -e, --entries             write entries.json (otherwise prints to stdout)
 -p, --pretty-print        pretty print the JSON
 -r, --recursive           include subdirectories
@@ -61,6 +63,17 @@ Open `http://localhost:8080` in your browser and you're reading your journal.
 -t, --tag-separator <c>   character used to separate tags (default: space)
 --extensions <exts>       comma-separated file extensions (default: md,markdown,txt)
 ```
+
+## Saving your options
+
+Run `node nef.js -d ~/journal --init-settings` to write a readable
+`settings.json` with the defaults. This won't overwrite an existing file
+or scan your journal. Edit the values, keeping the same JSON types.
+You can leave out keys you don't need.
+
+For example, set `"recursive": true` and `"tagSeparator": ","`, then run
+`node nef.js -d ~/journal --settings`. Explicit command-line options take
+precedence. Without `--settings`, nef ignores the file.
 
 ## Reading on your phone
 
